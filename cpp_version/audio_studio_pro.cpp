@@ -52,6 +52,7 @@ namespace fs = std::filesystem;
 // 1. 全局常量、动态自适应缩放状态、钢琴 C0~C8 音阶表与预设数据结构
 // ====================================================================================================
 
+static constexpr const char* APP_VERSION_STR = "v1.1";
 static constexpr double MIN_PLOT_FREQ_HZ = 15.0;
 static constexpr double MAX_PLOT_FREQ_HZ = 22000.0;
 static constexpr double TWO_PI = 6.283185307179586476925286766559;
@@ -141,7 +142,7 @@ struct OscillatorItem {
 };
 
 struct AppPresetConfig {
-    std::string version = "2.2-cpp";
+    std::string version = "1.1-cpp";
     std::string name = "Custom User Preset";
     bool eq_enabled = true;
     std::vector<ControlPoint> eq_points;
@@ -1557,19 +1558,25 @@ public:
         std::fill(ola_tail_r_.begin(), ola_tail_r_.end(), 0.0f);
         out_fifo_l_.clear();
         out_fifo_r_.clear();
+        fifo_read_pos_ = 0.0;
         first_grain_ = true;
         last_mode_speed_ = 1.0f;
         last_mode_keep_pitch_ = true;
+        last_mode_semitones_ = 0;
+        last_mode_pitch_keep_speed_ = true;
     }
 
     // 返回是否仍在有效播放区间内（到达文件末尾返回 false）
+    // 支持：倍速播放 (speed, keep_pitch) + 半音升降调 (pitch_semitones: -12 ~ +12, pitch_keep_speed: 是否变调不变速)
     bool processBlock(
         const std::vector<float>& audio_buffer,
         std::atomic<size_t>& play_cursor,
         float speed,
         bool keep_pitch,
         float* out_stereo,
-        size_t out_frames
+        size_t out_frames,
+        int pitch_semitones = 0,
+        bool pitch_keep_speed = true
     ) {
         if (pending_reset_.exchange(false, std::memory_order_acquire)) {
             resetInternal();
@@ -1582,20 +1589,37 @@ public:
             return false;
         }
 
-        float spd = safeClamp(speed, 0.20f, 4.0f);
+        const float spd = safeClamp(speed, 0.20f, 4.0f);
+        const int semi = safeClamp(pitch_semitones, -12, 12);
+        const double semi_ratio = std::pow(2.0, static_cast<double>(semi) / 12.0);
 
-        // 若倍速模式或保音高开关刚发生切换，自动平滑重置内部 FIFO 锚点
-        if (std::abs(spd - last_mode_speed_) > 1e-3f || keep_pitch != last_mode_keep_pitch_) {
-            if ((std::abs(last_mode_speed_ - 1.0f) < 1e-3f) != (std::abs(spd - 1.0f) < 1e-3f) ||
-                keep_pitch != last_mode_keep_pitch_) {
+        // 计算目标时间轴推进倍率 (r_tempo) 与目标频率音高倍率 (r_pitch)：
+        // - 当 pitch_keep_speed == true（“变调不变速”）：升降半音不改变歌曲播放速度，r_tempo = spd
+        // - 当 pitch_keep_speed == false（“变调连带变速”）：升降半音同步改变播放速度，r_tempo = spd * semi_ratio
+        // - 当 keep_pitch == true（倍速“保音高”）：倍速不改变音高，r_pitch = semi_ratio；否则 r_pitch = spd * semi_ratio
+        const double r_tempo = pitch_keep_speed ? static_cast<double>(spd) : (static_cast<double>(spd) * semi_ratio);
+        const double r_pitch = keep_pitch ? semi_ratio : (static_cast<double>(spd) * semi_ratio);
+
+        // 若倍速、保音高、半音升降调或变调不变速模式刚发生切换，平滑重置内部 FIFO 锚点
+        if (std::abs(spd - last_mode_speed_) > 1e-3f ||
+            keep_pitch != last_mode_keep_pitch_ ||
+            semi != last_mode_semitones_ ||
+            pitch_keep_speed != last_mode_pitch_keep_speed_) {
+            const bool prev_direct = (std::abs(last_mode_speed_ - 1.0f) < 1e-3f && last_mode_semitones_ == 0);
+            const bool now_direct  = (std::abs(r_tempo - 1.0) < 1e-4 && std::abs(r_pitch - 1.0) < 1e-4);
+            if (prev_direct != now_direct ||
+                keep_pitch != last_mode_keep_pitch_ ||
+                pitch_keep_speed != last_mode_pitch_keep_speed_) {
                 resetInternal();
             }
             last_mode_speed_ = spd;
             last_mode_keep_pitch_ = keep_pitch;
+            last_mode_semitones_ = semi;
+            last_mode_pitch_keep_speed_ = pitch_keep_speed;
         }
 
-        // 1. 原速 1.00x 直通模式
-        if (std::abs(spd - 1.0f) < 1e-3f) {
+        // 1. 原速原调 (1.00x & 0 半音) 直通模式
+        if (std::abs(r_tempo - 1.0) < 1e-4 && std::abs(r_pitch - 1.0) < 1e-4) {
             size_t take = std::min<size_t>(out_frames, total_frames - cur);
             for (size_t i = 0; i < take * 2; ++i) {
                 out_stereo[i] += audio_buffer[cur * 2 + i];
@@ -1610,8 +1634,8 @@ public:
             return true;
         }
 
-        // 2. 变速变调模式 (不保音高)：使用跨块连续浮点相位三次埃尔米特插值，消除块间折线噪声
-        if (!keep_pitch) {
+        // 2. 纯重采样变速变调模式 (r_tempo == r_pitch，例如取消勾选“变调不变速”在 1.0x 下升降调，或取消勾选“保音高”倍速播放)
+        if (std::abs(r_tempo - r_pitch) < 1e-4) {
             if (first_grain_) {
                 virtual_read_pos_ = static_cast<double>(cur);
                 first_grain_ = false;
@@ -1628,7 +1652,7 @@ public:
                 float frac = static_cast<float>(pos - static_cast<double>(i0));
                 out_stereo[i * 2]     += audio_buffer[i0 * 2]     * (1.0f - frac) + audio_buffer[i1 * 2]     * frac;
                 out_stereo[i * 2 + 1] += audio_buffer[i0 * 2 + 1] * (1.0f - frac) + audio_buffer[i1 * 2 + 1] * frac;
-                virtual_read_pos_ += static_cast<double>(spd);
+                virtual_read_pos_ += r_pitch;
             }
             size_t next_c = static_cast<size_t>(virtual_read_pos_);
             if (next_c >= total_frames) {
@@ -1640,7 +1664,10 @@ public:
             return true;
         }
 
-        // 3. 变速不变调模式 (保音高)：状态连续互补 Hann 窗 WSOLA + 归一化互相关 (NCC) 最佳周期相位对齐
+        // 3. 独立时间拉伸与音高移位模式（含“变调不变速”与“变速不变调”）：
+        //    先以有效拉伸比 wsola_spd = r_tempo / r_pitch 执行互补 Hann 窗 WSOLA 合成原音高连续 FIFO 流，
+        //    再以跨块連続浮点步长 r_pitch 对 FIFO 执行分数倍重采样读取，从而使输出音高严格缩放 r_pitch 倍，
+        //    同时源音频游标严格按 r_tempo 推进！
         if (total_frames <= WSOLA_WIN + 8) {
             size_t take = std::min<size_t>(out_frames, total_frames - cur);
             for (size_t i = 0; i < take * 2; ++i) out_stereo[i] += audio_buffer[cur * 2 + i];
@@ -1650,37 +1677,92 @@ public:
 
         if (first_grain_) {
             virtual_read_pos_ = static_cast<double>(cur);
+            fifo_read_pos_ = 0.0;
         }
 
-        while (out_fifo_l_.size() < out_frames) {
+        const float wsola_spd = static_cast<float>(safeClamp(r_tempo / r_pitch, 0.12, 8.0));
+        const size_t needed_fifo = static_cast<size_t>(std::ceil(fifo_read_pos_ + static_cast<double>(out_frames) * r_pitch)) + 4;
+
+        while (out_fifo_l_.size() < needed_fifo) {
             if (virtual_read_pos_ >= static_cast<double>(total_frames - WSOLA_HOP)) {
                 break;
             }
-            synthesizeNextWsolaHop(audio_buffer, total_frames, spd);
+            synthesizeNextWsolaHop(audio_buffer, total_frames, wsola_spd);
         }
 
-        if (out_fifo_l_.empty()) {
+        if (out_fifo_l_.size() < 2) {
             play_cursor.store(0, std::memory_order_relaxed);
             resetInternal();
             return false;
         }
 
-        size_t give = std::min<size_t>(out_frames, out_fifo_l_.size());
-        for (size_t i = 0; i < give; ++i) {
-            out_stereo[i * 2]     += out_fifo_l_[i];
-            out_stereo[i * 2 + 1] += out_fifo_r_[i];
+        if (std::abs(r_pitch - 1.0) < 1e-4) {
+            size_t give = std::min<size_t>(out_frames, out_fifo_l_.size());
+            for (size_t i = 0; i < give; ++i) {
+                out_stereo[i * 2]     += out_fifo_l_[i];
+                out_stereo[i * 2 + 1] += out_fifo_r_[i];
+            }
+            out_fifo_l_.erase(out_fifo_l_.begin(), out_fifo_l_.begin() + give);
+            out_fifo_r_.erase(out_fifo_r_.begin(), out_fifo_r_.begin() + give);
+            fifo_read_pos_ = 0.0;
+        } else {
+            const size_t avail = out_fifo_l_.size();
+            for (size_t i = 0; i < out_frames; ++i) {
+                size_t idx0 = static_cast<size_t>(fifo_read_pos_);
+                if (idx0 + 1 >= avail) break;
+                float frac = static_cast<float>(fifo_read_pos_ - static_cast<double>(idx0));
+                out_stereo[i * 2]     += out_fifo_l_[idx0] * (1.0f - frac) + out_fifo_l_[idx0 + 1] * frac;
+                out_stereo[i * 2 + 1] += out_fifo_r_[idx0] * (1.0f - frac) + out_fifo_r_[idx0 + 1] * frac;
+                fifo_read_pos_ += r_pitch;
+            }
+            size_t consumed = std::min<size_t>(static_cast<size_t>(fifo_read_pos_), out_fifo_l_.size());
+            if (consumed > 0) {
+                out_fifo_l_.erase(out_fifo_l_.begin(), out_fifo_l_.begin() + consumed);
+                out_fifo_r_.erase(out_fifo_r_.begin(), out_fifo_r_.begin() + consumed);
+                fifo_read_pos_ -= static_cast<double>(consumed);
+            }
         }
-        out_fifo_l_.erase(out_fifo_l_.begin(), out_fifo_l_.begin() + give);
-        out_fifo_r_.erase(out_fifo_r_.begin(), out_fifo_r_.begin() + give);
 
         size_t next_c = static_cast<size_t>(safeClamp<double>(virtual_read_pos_, 0.0, static_cast<double>(total_frames - 1)));
-        if (next_c >= total_frames - WSOLA_HOP && out_fifo_l_.empty()) {
+        if (next_c >= total_frames - WSOLA_HOP && out_fifo_l_.size() < 2) {
             play_cursor.store(0, std::memory_order_relaxed);
             resetInternal();
             return false;
         }
         play_cursor.store(next_c, std::memory_order_relaxed);
         return true;
+    }
+
+    // 离线整首歌曲升降调处理（用于“导出音频文件”时将当前设定的半音升降调效果完整写入导出文件）
+    static std::vector<float> processOfflinePitchShiftStereo(
+        const std::vector<float>& in_stereo,
+        int pitch_semitones,
+        bool pitch_keep_speed
+    ) {
+        int semi = safeClamp(pitch_semitones, -12, 12);
+        if (semi == 0 || in_stereo.size() < 8) return in_stereo;
+
+        const size_t in_frames = in_stereo.size() / 2;
+        const double semi_ratio = std::pow(2.0, static_cast<double>(semi) / 12.0);
+        const size_t expected_out_frames = pitch_keep_speed
+            ? in_frames
+            : std::max<size_t>(4, static_cast<size_t>(std::llround(static_cast<double>(in_frames) / semi_ratio)));
+
+        StatefulWSOLAProcessor proc;
+        std::atomic<size_t> cur{ 0 };
+        std::vector<float> out;
+        out.reserve(expected_out_frames * 2 + 4096);
+        constexpr size_t kChunkFrames = 2048;
+        std::vector<float> blk(kChunkFrames * 2, 0.0f);
+
+        while (out.size() / 2 < expected_out_frames) {
+            std::fill(blk.begin(), blk.end(), 0.0f);
+            size_t need = std::min<size_t>(kChunkFrames, expected_out_frames - (out.size() / 2));
+            bool active = proc.processBlock(in_stereo, cur, 1.0f, true, blk.data(), need, semi, pitch_keep_speed);
+            out.insert(out.end(), blk.begin(), blk.begin() + need * 2);
+            if (!active) break;
+        }
+        return out;
     }
 
 private:
@@ -1691,10 +1773,13 @@ private:
     std::vector<float> out_fifo_l_;
     std::vector<float> out_fifo_r_;
     double virtual_read_pos_ = 0.0;
+    double fifo_read_pos_ = 0.0;
     size_t prev_grain_start_ = 0;
     bool first_grain_ = true;
     float last_mode_speed_ = 1.0f;
     bool last_mode_keep_pitch_ = true;
+    int last_mode_semitones_ = 0;
+    bool last_mode_pitch_keep_speed_ = true;
 
     static inline float computeNormalizedCrossCorrelation(
         const float* audio_stereo,
@@ -2401,7 +2486,7 @@ int main() {
         std::cout << "  原生 24-bit FLAC 导出验证字节数: " << fsz << " bytes (OK)\n";
         if (fsz < 1024) return 1;
 
-        // 测试 5.1 (6声道) 与 7.1 (8声道) 原生无损多声道重采样、2声道至6/8声道环绕声矩阵上混与 FLAC/WAV 导出
+        // 测试 5.1 (6声道) 与 7.1 (8声道) 原生无损多声道重采样与 FLAC/WAV 导出
         std::vector<float> pcm_6ch(4800 * 6, 0.25f);
         int eff_ch = 0;
         auto res_6ch = AudioDSPEngine::offlineResampleMultichannel(pcm_6ch, 6, 48000, 48000, 24, 0, eff_ch);
@@ -2417,7 +2502,7 @@ int main() {
         fs::remove(tmp_flac6, ec);
         fs::remove(tmp_wav6, ec);
 
-        // 验证 2 声道立体声 -> 6 声道 (5.1) / 8 声道 (7.1) 专业声学矩阵拆分上混（全声道含 LFE 低音炮均有有效能量）
+        // 验证 2 声道立体声 -> 8 声道 (7.1) 专业声学矩阵拆分上混
         std::vector<float> stereo_music(4800 * 2);
         for (size_t i = 0; i < 4800; ++i) {
             double t = static_cast<double>(i) / 48000.0;
@@ -2426,24 +2511,39 @@ int main() {
         }
         int up_ch8 = 0;
         auto upmixed_8ch = AudioDSPEngine::offlineResampleMultichannel(stereo_music, 2, 48000, 48000, 24, 8, up_ch8);
-        if (up_ch8 != 8 || upmixed_8ch.size() != 4800 * 8) {
-            std::cerr << "2ch -> 8ch 环绕声上混帧数或声道数错误!\n";
+        if (up_ch8 != 8 || upmixed_8ch.size() != 4800 * 8) return 1;
+        for (int c = 0; c < 8; ++c) {
+            double e = 0.0;
+            for (size_t i = 0; i < 4800; ++i) { double v = upmixed_8ch[i * 8 + c]; e += v * v; }
+            if (e < 1e-3) return 1;
+        }
+        std::cout << "  2声道 -> 5.1(6ch)/7.1(8ch) 环绕声矩阵上混 8通道全激活验证通过 (OK)\n";
+
+        // [Self-Test 6] 验证 v1.1 半音升降调功能 (A4=440Hz 升 2 个半音 -> B4=493.88Hz，变调不变速 & 变调变速)
+        const int sr_p = 44100;
+        const size_t n_p = 44100;
+        std::vector<float> a4_stereo(n_p * 2);
+        for (size_t i = 0; i < n_p; ++i) {
+            float v = static_cast<float>(0.75 * std::sin(TWO_PI * 440.0 * static_cast<double>(i) / sr_p));
+            a4_stereo[i * 2] = a4_stereo[i * 2 + 1] = v;
+        }
+        auto shifted_up2 = StatefulWSOLAProcessor::processOfflinePitchShiftStereo(a4_stereo, +2, true);
+        if (shifted_up2.size() != a4_stereo.size()) {
+            std::cerr << "变调不变速输出长度不一致!\n";
             return 1;
         }
-        double ch_energy[8] = { 0.0 };
-        for (size_t i = 0; i < 4800; ++i) {
-            for (int c = 0; c < 8; ++c) {
-                double v = upmixed_8ch[i * 8 + c];
-                ch_energy[c] += v * v;
-            }
+        std::vector<double> freqs_p, mag_p;
+        SpectrumStats stats_p;
+        // 取中间稳定段进行 4096 点 FFT 检测主音
+        AudioDSPEngine::computeFftSpectrumDb(shifted_up2.data() + 10000 * 2, 8192, sr_p, 4096, freqs_p, mag_p, stats_p);
+        auto peaks_p = AudioDSPEngine::findTopNSpectralPeaks(freqs_p, mag_p, 1, -60.0);
+        if (peaks_p.empty() || peaks_p[0].note != "B4" || std::abs(peaks_p[0].freq_hz - 493.88) > 4.0) {
+            std::cerr << "升 2 半音后主音识别异常: " << (peaks_p.empty() ? "none" : peaks_p[0].note)
+                      << " (" << (peaks_p.empty() ? 0.0 : peaks_p[0].freq_hz) << " Hz)\n";
+            return 1;
         }
-        for (int c = 0; c < 8; ++c) {
-            if (ch_energy[c] < 1e-3) {
-                std::cerr << "2ch -> 8ch 上混通道 ch" << c << " 能量过低!\n";
-                return 1;
-            }
-        }
-        std::cout << "  2声道 -> 5.1(6ch)/7.1(8ch) 环绕声矩阵上混 (含 120Hz LFE 低音分频) 8通道全激活验证通过 (OK)\n";
+        std::cout << "  [v1.1 升降调验证] A4 (440Hz) 升 +2 半音 (变调不变速) -> 识别主音: "
+                  << peaks_p[0].note << " (" << peaks_p[0].freq_hz << " Hz) (OK)\n";
     }
 
     std::cout << "全部核心 C++20 DSP 测试通过!\n";
@@ -2995,7 +3095,6 @@ private:
             return false;
         };
 
-        // 先探测 Windows 音频引擎默认混音格式 (GetMixFormat)，获取系统原生采样率与声道数
         uint32_t mix_ch = 2;
         uint32_t mix_sr = 48000;
         WAVEFORMATEX* mix_wf = nullptr;
@@ -3009,9 +3108,6 @@ private:
             CoTaskMemFree(mix_wf);
         }
 
-        // 若 req_channels <= 0（“保持原声道”），优先请求声卡原生混音通道数 mix_ch；
-        // 若用户显式指定了 6 声道 (0x3F) 或 8 声道 (0x63F)，优先向 Windows 音频引擎请求该目标声道格式，
-        // 若驱动不支持则无损回退至原生 mix_ch 或 2 声道（实际开启几声道就如实记录在 s.channels 中）
         uint32_t target_ch = (req_channels <= 0)
             ? mix_ch
             : static_cast<uint32_t>(safeClamp(req_channels, 1, 8));
@@ -3209,6 +3305,8 @@ public:
     std::atomic<float> master_volume{ 0.85f };
     std::atomic<float> playback_speed{ 1.0f };
     std::atomic<bool> speed_keep_pitch{ true };
+    std::atomic<int> pitch_semitones{ 0 };       // 音乐半音升降调 (-12 ~ +12 半音)
+    std::atomic<bool> pitch_keep_speed{ true };  // 是否变调不变速 (true: 变调不变速, false: 变调连带变速)
 
     // 进度条拖拽状态隔离（防止长按拖动时 UI 线程与音频回调线程高频争抢导致卡顿或越界）
     bool is_dragging_seek = false;
@@ -3428,8 +3526,6 @@ public:
     bool startSystemLoopbackCapture(int preferred_ch = 0) {
         int norm_pref = (preferred_ch <= 0) ? 0 : safeClamp(preferred_ch, 1, 8);
         if (native_loopback_engine.isRunning()) {
-            // 若当前已运行的回环会话请求声道数与新请求一致（或新请求未强制改变已有通道），直接复用；
-            // 若用户在录制设置中切换了 6 声道 (0x3F) 或 8 声道 (0x63F)，则自动重启回环会话向 Windows 音频引擎重新请求目标声道格式
             if (native_loopback_engine.requestedChannels() == norm_pref) {
                 loopback_channels.store(native_loopback_engine.actualChannels());
                 return true;
@@ -3441,7 +3537,6 @@ public:
             }
         }
 
-        // 100% 纯软件混音总线虚拟内录 (VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK)
         int native_sr = 48000;
         int actual_ch = 2;
         std::string native_name;
@@ -3655,7 +3750,9 @@ public:
             if (!audio_buffer.empty()) {
                 float spd = playback_speed.load(std::memory_order_relaxed);
                 bool keep_p = speed_keep_pitch.load(std::memory_order_relaxed);
-                if (wsola_processor.processBlock(audio_buffer, play_cursor, spd, keep_p, out_stereo, frames)) {
+                int semi = pitch_semitones.load(std::memory_order_relaxed);
+                bool p_keep_spd = pitch_keep_speed.load(std::memory_order_relaxed);
+                if (wsola_processor.processBlock(audio_buffer, play_cursor, spd, keep_p, out_stereo, frames, semi, p_keep_spd)) {
                     has_active_sound = true;
                 }
                 else {
@@ -3836,14 +3933,20 @@ public:
             std::lock_guard<std::mutex> alk(audio_data_mutex);
             size_t total_f = audio_buffer.size() / 2;
             size_t center = std::min(play_cursor.load(), total_f > 0 ? total_f - 1 : 0);
-            size_t start_s = (center > n_slice / 2) ? (center - n_slice / 2) : 0;
-            size_t end_s = std::min(total_f, start_s + n_slice);
-            captured_snippet.assign(audio_buffer.begin() + start_s * 2, audio_buffer.begin() + end_s * 2);
-
             size_t start_c = (center > n_context / 2) ? (center - n_context / 2) : 0;
             size_t end_c = std::min(total_f, start_c + n_context);
             captured_context_audio.assign(audio_buffer.begin() + start_c * 2, audio_buffer.begin() + end_c * 2);
-            captured_sr = orig_sample_rate;
+            int semi = pitch_semitones.load(std::memory_order_relaxed);
+            if (semi != 0) {
+                captured_context_audio = StatefulWSOLAProcessor::processOfflinePitchShiftStereo(
+                    captured_context_audio, semi, pitch_keep_speed.load(std::memory_order_relaxed)
+                );
+            }
+            size_t ctx_f = captured_context_audio.size() / 2;
+            size_t take_s = std::min(n_slice, ctx_f);
+            size_t s_off = (ctx_f > take_s) ? ((ctx_f - take_s) / 2) : 0;
+            captured_snippet.assign(captured_context_audio.begin() + s_off * 2, captured_context_audio.begin() + (s_off + take_s) * 2);
+            captured_sr = stream_sample_rate;
         }
         else {
             captured_context_audio = tail;
@@ -4787,19 +4890,13 @@ static void rebuildCrispFontAndStyleIfNeeded(HWND hwnd) {
     float disp_h = static_cast<float>(std::max<LONG>(480, rc.bottom - rc.top));
 
     g_current_aspect = disp_w / disp_h;
-    // 自动判断当前窗口属于 4:3 比例区间 (<= 1.48) 还是 16:9 宽屏区间 (> 1.48)
     g_is_aspect_4_3 = (g_current_aspect <= 1.48f);
 
     float ref_w = g_is_aspect_4_3 ? 1180.0f : 1440.0f;
     float ref_h = g_is_aspect_4_3 ? 840.0f  : 820.0f;
     float target_scale = safeClamp(std::min(disp_w / ref_w, disp_h / ref_h), 0.82f, 2.20f);
-
-    // 计算与当前物理窗口尺寸严格匹配的整数像素字号（15px 基数，对应 Python 12px/9pt 在高 DPI 下的物理像素高度）
     int target_font_px = safeClamp(static_cast<int>(std::lround(15.5f * target_scale)), 13, 34);
 
-    // 关键零卡顿优化：当用户正在按住鼠标拖拽窗口边框 (g_in_sizemove_modal) 或距离上一次 WM_SIZE 不足 160ms 时，
-    // 绝不阻塞主线程重新光栅化 2 万个中文字形与重建 DX11 字体纹理，而是实时平滑更新布局缩放系数，
-    // 等鼠标松开或缩放稳定后再一次性重建 1:1 物理像素矢量字体，彻底消除窗口缩放卡顿！
     const ULONGLONG now_ms = GetTickCount64();
     const bool resize_settling = g_in_sizemove_modal || (g_loaded_font_px > 0 && (now_ms - g_last_resize_tick_ms) < 160ULL);
 
@@ -4842,7 +4939,6 @@ static void rebuildCrispFontAndStyleIfNeeded(HWND hwnd) {
             io.Fonts->AddFontDefault();
         }
         io.Fonts->Build();
-        // 缩放稳定后恢复 FontGlobalScale = 1.0f，保证 1:1 物理像素锐利度
         io.FontGlobalScale = 1.0f;
 
         ImGui_ImplDX11_InvalidateDeviceObjects();
@@ -4949,7 +5045,7 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
         ImGui::AlignTextToFramePadding();
         ImGui::Text("倍速:");
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(SF(g_is_aspect_4_3 ? 92.0f : 106.0f));
+        ImGui::SetNextItemWidth(SF(g_is_aspect_4_3 ? 82.0f : 96.0f));
         static const char* SPEED_LABELS[] = { "0.25x 极慢", "0.50x 慢速", "0.75x 稍慢", "1.00x 原速", "1.25x 稍快", "1.50x 快速", "2.00x 倍速" };
         static const float SPEED_VALS[] = { 0.25f, 0.50f, 0.75f, 1.00f, 1.25f, 1.50f, 2.00f };
         static int speed_idx = 3;
@@ -4960,6 +5056,54 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
 
         bool kp = app.speed_keep_pitch.load();
         if (ImGui::Checkbox("保音高", &kp)) app.speed_keep_pitch.store(kp);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("勾选后倍速播放不改变歌曲原有音高（变速不变调）");
+        }
+        ImGui::SameLine();
+
+        ImGui::Text("升降调:");
+        ImGui::SameLine();
+        static const char* SEMITONE_LABELS[25] = {
+            "-12 半音 (-1八度)", "-11 半音", "-10 半音", "-9 半音", "-8 半音", "-7 半音",
+            "-6 半音", "-5 半音", "-4 半音", "-3 半音", "-2 半音", "-1 半音",
+            "0 原调",
+            "+1 半音", "+2 半音", "+3 半音", "+4 半音", "+5 半音", "+6 半音",
+            "+7 半音", "+8 半音", "+9 半音", "+10 半音", "+11 半音", "+12 半音 (+1八度)"
+        };
+        int cur_semi = safeClamp(app.pitch_semitones.load(), -12, 12);
+        int semi_idx = cur_semi + 12;
+        if (styledButton("-", BtnTone::Neutral, ImVec2(SF(22.0f), 0)) && cur_semi > -12) {
+            app.pitch_semitones.store(cur_semi - 1);
+            app.peak_hold_db.clear();
+        }
+        ImGui::SameLine(0.0f, SF(2.0f));
+        ImGui::SetNextItemWidth(SF(g_is_aspect_4_3 ? 76.0f : 92.0f));
+        if (ImGui::Combo("##pitch_semi", &semi_idx, SEMITONE_LABELS, 25)) {
+            app.pitch_semitones.store(semi_idx - 12);
+            app.peak_hold_db.clear();
+        }
+        ImGui::SameLine(0.0f, SF(2.0f));
+        if (styledButton("+", BtnTone::Neutral, ImVec2(SF(22.0f), 0)) && cur_semi < 12) {
+            app.pitch_semitones.store(cur_semi + 1);
+            app.peak_hold_db.clear();
+        }
+        if (cur_semi != 0) {
+            ImGui::SameLine(0.0f, SF(2.0f));
+            if (styledButton("0", BtnTone::Teal, ImVec2(SF(22.0f), 0))) {
+                app.pitch_semitones.store(0);
+                app.peak_hold_db.clear();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("一键恢复 0 原调");
+        }
+        ImGui::SameLine();
+
+        bool pks = app.pitch_keep_speed.load();
+        if (ImGui::Checkbox("变调不变速", &pks)) {
+            app.pitch_keep_speed.store(pks);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("勾选后升降调保持原播放速度不变（变调不变速）；取消勾选则升降调时连带改变播放速度");
+        }
         ImGui::SameLine();
 
         if (styledButton("截取当前声音", BtnTone::Purple)) {
@@ -5182,7 +5326,12 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
                     std::snprintf(buf, sizeof(buf), "系统媒体 (%s)", app.loopback_device_name.substr(0, 14).c_str());
                 }
                 else {
-                    std::snprintf(buf, sizeof(buf), "软件内部 (%.2fx)", app.playback_speed.load());
+                    int semi = app.pitch_semitones.load();
+                    if (semi != 0) {
+                        std::snprintf(buf, sizeof(buf), "软件内部 (%.2fx, %+d半音)", app.playback_speed.load(), semi);
+                    } else {
+                        std::snprintf(buf, sizeof(buf), "软件内部 (%.2fx)", app.playback_speed.load());
+                    }
                 }
                 addRow("监控源:", buf, &cyan_col);
 
@@ -5539,6 +5688,12 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
                         std::string out_p = saveFileDialog(hwnd, def_name, L"音频文件 (*.*)\0*.*\0");
                         if (!out_p.empty()) {
                             std::vector<float> to_export = !app.raw_audio_buffer.empty() ? app.raw_audio_buffer : app.audio_buffer;
+                            const int semi_export = app.pitch_semitones.load();
+                            if (semi_export != 0) {
+                                to_export = StatefulWSOLAProcessor::processOfflinePitchShiftStereo(
+                                    to_export, semi_export, app.pitch_keep_speed.load()
+                                );
+                            }
                             if (app.preset.eq_enabled) {
                                 StatefulOverlapAddEQ offline_eq;
                                 offline_eq.processStereoBlock(to_export.data(), to_export.size() / 2, app.orig_sample_rate, app.preset.eq_points);
@@ -5600,7 +5755,6 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
                     "7.1 环绕声 (8声道)"
                 };
                 if (ImGui::Combo("录制导出声道", &app.rec_ch_idx, REC_CH_LABELS, 5)) {
-                    // 若当前处于待机状态且正在监听系统声音，切换声道下拉框时立即重启 WASAPI 会话向系统请求对应声道格式
                     if (!rec && (app.record_source_idx == 1 || app.use_system_loopback.load()) && app.native_loopback_engine.isRunning()) {
                         int req_ch = REC_CHS[safeClamp(app.rec_ch_idx, 0, 4)];
                         app.startSystemLoopbackCapture(req_ch);
@@ -5610,7 +5764,6 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
                 static const char* REC_FMTS[] = { "wav", "mp3", "flac", "ogg" };
                 ImGui::Combo("录制保存格式", &app.rec_fmt_idx, REC_FMTS, 4);
 
-                // 时长按已写入的样本数计算；严格显示真实物理/系统采集声道数（实际录几声道就写几声道，绝不虚标）
                 const double rec_sec = static_cast<double>(app.recorded_frames_total.load()) /
                     static_cast<double>(std::max(1, app.recorded_source_sr.load()));
                 const int live_actual_sr = rec
@@ -5644,13 +5797,11 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
                         bool can_record = true;
                         int want_ch = REC_CHS[safeClamp(app.rec_ch_idx, 0, 4)];
                         if (src == 1 && !app.startSystemLoopbackCapture(want_ch)) {
-                            // 回环启动失败时不开始录制，避免静默录成其他声音
                             can_record = false;
                             app.status_message = "无法启动系统声音回环，录音未开始（请检查默认音频输出设备）";
                         }
                         if (can_record) {
                             const int sr = (src == 1) ? app.loopback_sample_rate.load() : app.stream_sample_rate;
-                            // 严格按底层实际捕获的声道数锁定录音源声道数（实际是几声道就写几声道）
                             const int ch = (src == 1) ? app.loopback_channels.load() : 2;
                             app.beginRecording(src, sr, ch);
                         }
@@ -5876,9 +6027,9 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
     }
     ImGui::EndChild();
 
-    // 底部状态栏：左侧实时状态提示，右侧常驻可点击 GitHub 开源仓库地址
+    // 底部状态栏：左侧实时状态提示，右侧常驻版本号 v1.1 与可点击 GitHub 开源仓库地址
     ImGui::AlignTextToFramePadding();
-    const char* kGithubLabel = "GitHub 开源仓库: https://github.com/KhaTianyuz/Audio_Studio_Pro";
+    const char* kGithubLabel = "Audio Studio Pro v1.1 | GitHub 开源仓库: https://github.com/KhaTianyuz/Audio_Studio_Pro";
     const float gh_text_w = ImGui::CalcTextSize(kGithubLabel).x + SF(18.0f);
     const float avail_status_w = ImGui::GetContentRegionAvail().x;
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(SF(120.0f), avail_status_w - gh_text_w - SF(12.0f)));
@@ -5889,7 +6040,7 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.118f, 0.161f, 0.231f, 0.85f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.008f, 0.518f, 0.780f, 0.90f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.220f, 0.741f, 0.973f, 1.00f));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.220f, 0.741f, 0.973f, 1.0f));
     if (ImGui::SmallButton(kGithubLabel)) {
         ShellExecuteW(nullptr, L"open", L"https://github.com/KhaTianyuz/Audio_Studio_Pro", nullptr, nullptr, SW_SHOWNORMAL);
     }
@@ -5899,10 +6050,8 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
     }
     ImGui::PopStyleColor(5);
 
-
-
     // ------------------------------------------------------------------------------------------------
-    // 首次启动免责协议弹窗 / 免责协议查看器 (未勾选同意前禁止操作主界面)
+    // 首次启动免责/开源协议弹窗 (未勾选同意前禁止操作主界面)
     // ------------------------------------------------------------------------------------------------
     if (!app.disclaimer_accepted || app.show_disclaimer_viewer) {
         ImGui::OpenPopup("免责/开源协议与第三方致谢声明 (DISCLAIMER.md)");
@@ -5915,12 +6064,12 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
 
         ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f),
-            "欢迎使用 Audio Studio Pro — 请在开始使用前仔细阅读并同意以下免责/开源协议：");
+            "欢迎使用 Audio Studio Pro v1.1 — 请在开始使用前仔细阅读并同意以下免责/开源协议：");
         ImGui::Spacing();
 
-        static const char* kDisclaimerFullText = R"DISC(【Audio Studio Pro 软件免责协议、开源许可证与第三方致谢声明 (DISCLAIMER.md)】
+        static const char* kDisclaimerFullText = R"DISC(【Audio Studio Pro v1.1 软件免责协议、开源许可证与第三方致谢声明 (DISCLAIMER.md)】
 
-重要提示：在使用本软件（Audio Studio Pro，含 Python 版、C++20 版及打包后的 .exe 可执行程序）之前，请您务必仔细阅读以下全部免责条款与开源协议说明。您勾选“我已阅读 DISCLAIMER.md 并遵守以上全部免责/开源协议条款”或以任何方式运行、使用、修改、传播本软件，即视为已完全理解并无条件同意本协议全部内容：
+重要提示：在使用本软件（Audio Studio Pro v1.1，含 Python 版、C++20 版及打包后的 .exe 可执行程序）之前，请您务必仔细阅读以下全部免责条款与开源协议说明。您勾选“我已阅读 DISCLAIMER.md 并遵守以上全部免责/开源协议条款”或以任何方式运行、使用、修改、传播本软件，即视为已完全理解并无条件同意本协议全部内容：
 
 ========================================================================
 第一部分：软件使用免责协议与风险告知书 (Disclaimer of Liability)
@@ -5930,10 +6079,10 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
 本软件系开源免费工具（官方开源仓库：https://github.com/KhaTianyuz/Audio_Studio_Pro），仅供个人学习、声学实验与音乐欣赏交流使用。用户下载、安装、运行、操作本软件纯属个人自愿行为。使用本软件过程中或因使用本软件而产生的任何直接、间接、偶然、特殊或衍生的一切后果、损失与风险，均由用户本人 100% 独立承担，与本软件作者无任何关系，作者不承担任何法律或经济责任。
 
 第二条 【听力安全与音响/耳机硬件损坏免责】
-本软件具备实时均衡器增益调节（最高 +24dB）、自定义数学函数波发生器、多振荡器合成及极端低频/高频声波生成功能。若因用户将音量调得过高、大幅拉高增益、输入剧烈振荡公式或在佩戴耳机/连接外置喇叭时操作不当，导致喇叭劈响、振膜破损、功放/声卡/耳机硬件烧毁，或造成用户及他人耳鸣、听力下降等健康损害，一切后果均由用户自行承担，与作者无关。建议首次调试时先将电脑音量调低并摘下耳机。
+本软件具备实时均衡器增益调节（最高 +24dB）、音乐半音升降调（-12 ~ +12 半音）、自定义数学函数波发生器、多振荡器合成及极端低频/高频声波生成功能。若因用户将音量调得过高、大幅拉高增益、输入剧烈振荡公式或在佩戴耳机/连接外置喇叭时操作不当，导致喇叭劈响、振膜破损、功放/声卡/耳机硬件烧毁，或造成用户及他人耳鸣、听力下降等健康损害，一切后果均由用户自行承担，与作者无关。建议首次调试时先将电脑音量调低并摘下耳机。
 
 第三条 【音频版权与系统内录合规免责】
-本软件内置的“音频格式自动转换”、“音频重采样导出”以及“录制电脑系统声音”功能，仅限用于用户拥有合法权利的音频素材或个人学习研究。用户不得利用本软件盗录、破解、非法转换或传播受著作权法保护的商业音乐、流媒体内容或他人隐私语音。因用户违反知识产权法律法规或侵犯第三方权益所引发的一切民事纠纷、行政处罚或刑事责任，均由用户本人全权负责，与本软件作者无关。
+本软件内置的“音频格式自动转换”、“升降调与重采样导出”以及“录制电脑系统声音”功能，仅限用于用户拥有合法权利的音频素材或个人学习研究。用户不得利用本软件盗录、破解、非法转换或传播受著作权法保护的商业音乐、流媒体内容或他人隐私语音。因用户违反知识产权法律法规或侵犯第三方权益所引发的一切民事纠纷、行政处罚或刑事责任，均由用户本人全权负责，与本软件作者无关。
 
 第四条 【文件同名覆盖与数据安全免责】
 为保障兼容性，当您向本软件导入非 WAV 格式的音乐文件（如 .mp3、.flac、.ogg、.m4a 等）时，软件会自动在原文件同一文件夹下转换并覆盖生成同名的 .wav 文件（例如导入 song.mp3 会自动覆盖生成同目录下的 song.wav）。请勿将重要原始 .wav 母带文件与待转换文件同名混放。因同名文件覆盖、误操作、磁盘读写异常或程序中断导致的任何文件丢失、数据损坏，作者概不负责。
@@ -5955,7 +6104,7 @@ static void renderMainWorkstationUI(AudioStudioWorkstation& app, HWND hwnd) {
 ========================================================================
 
 一、【本项目主开源协议：GNU AGPL v3.0】
-1. 本项目主程序核心代码（含 FFT 超分辨寻峰、RBJ Biquad 参量均衡器、跨块相位连续 WSOLA 倍速算法、5.1/7.1 环绕声矩阵上混引擎、逆波兰字节码数学公式引擎、88 键钢琴跟谱控件、原生 WASAPI 虚拟内录引擎及 RFC 9639 原生 FLAC/WAV 编码器等）均为项目原创自研代码，基于 GNU Affero General Public License v3.0 (AGPL-3.0) 协议开源（详见根目录 LICENSE 文件）。
+1. 本项目主程序核心代码（含 FFT 超分辨寻峰、RBJ Biquad 参量均衡器、跨块相位连续 WSOLA 倍速与半音升降调算法、5.1/7.1 环绕声矩阵上混引擎、逆波兰字节码数学公式引擎、88 键钢琴跟谱控件、原生 WASAPI 虚拟内录引擎及 RFC 9639 原生 FLAC/WAV 编码器等）均为项目原创自研代码，基于 GNU Affero General Public License v3.0 (AGPL-3.0) 协议开源（详见根目录 LICENSE 文件）。
 2. 您可以自由运行、复制、修改本软件及分发构建后的 .exe 可执行程序；若您修改了本软件源码、发布了衍生作品或通过网络提供服务，必须以相同的 AGPL-3.0 协议公开完整修改版源码，并保留原作者版权声明与本免责/开源协议。
 
 二、【致谢：本项目使用的第三方开源组件及遵守的开源协议】
@@ -6127,7 +6276,7 @@ static LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
         return 0;
     }
     case WM_ERASEBKGND:
-        return 1; // 禁止 Win32 默认背景擦除闪烁
+        return 1;
     case WM_ENTERSIZEMOVE:
         g_in_sizemove_modal = true;
         return 0;
@@ -6221,7 +6370,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpC
 
     HWND hwnd = CreateWindowW(
         wc.lpszClassName,
-        L"Audio Studio Pro",
+        L"Audio Studio Pro v1.1",
         WS_OVERLAPPEDWINDOW, pos_x, pos_y, win_w, win_h, nullptr, nullptr, wc.hInstance, nullptr
     );
     DragAcceptFiles(hwnd, TRUE);
@@ -6260,7 +6409,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpC
         }
         if (done) break;
 
-        // 窗口最小化时休眠跳过本帧渲染，避免 0x0 视口计算且节省 CPU/GPU
         if (IsIconic(hwnd)) {
             Sleep(16);
             continue;

@@ -132,9 +132,9 @@ def get_app_root_dir() -> Path:
 
 
 
-DISCLAIMER_DOCUMENT_TEXT = """【Audio Studio Pro 软件免责协议、开源许可证与第三方致谢声明 (DISCLAIMER.md)】
+DISCLAIMER_DOCUMENT_TEXT = """【Audio Studio Pro v1.1 软件免责协议、开源许可证与第三方致谢声明 (DISCLAIMER.md)】
 
-重要提示：在使用本软件（Audio Studio Pro，含 Python 版、C++20 版及打包后的 .exe 可执行程序）之前，请您务必仔细阅读以下全部免责条款与开源协议说明。您勾选“我已阅读 DISCLAIMER.md 并遵守以上全部免责/开源协议条款”或以任何方式运行、使用、修改、传播本软件，即视为已完全理解并无条件同意本协议全部内容：
+重要提示：在使用本软件（Audio Studio Pro v1.1，含 Python 版、C++20 版及打包后的 .exe 可执行程序）之前，请您务必仔细阅读以下全部免责条款与开源协议说明。您勾选“我已阅读 DISCLAIMER.md 并遵守以上全部免责/开源协议条款”或以任何方式运行、使用、修改、传播本软件，即视为已完全理解并无条件同意本协议全部内容：
 
 ========================================================================
 第一部分：软件使用免责协议与风险告知书 (Disclaimer of Liability)
@@ -144,10 +144,10 @@ DISCLAIMER_DOCUMENT_TEXT = """【Audio Studio Pro 软件免责协议、开源许
 本软件系开源免费工具（官方开源仓库：https://github.com/KhaTianyuz/Audio_Studio_Pro），仅供个人学习、声学实验与音乐欣赏交流使用。用户下载、安装、运行、操作本软件纯属个人自愿行为。使用本软件过程中或因使用本软件而产生的任何直接、间接、偶然、特殊或衍生的一切后果、损失与风险，均由用户本人 100% 独立承担，与本软件作者无任何关系，作者不承担任何法律或经济责任。
 
 第二条 【听力安全与音响/耳机硬件损坏免责】
-本软件具备实时均衡器增益调节（最高 +24dB）、自定义数学函数波发生器、多振荡器合成及极端低频/高频声波生成功能。若因用户将音量调得过高、大幅拉高增益、输入剧烈振荡公式或在佩戴耳机/连接外置喇叭时操作不当，导致喇叭劈响、振膜破损、功放/声卡/耳机硬件烧毁，或造成用户及他人耳鸣、听力下降等健康损害，一切后果均由用户自行承担，与作者无关。建议首次调试时先将电脑音量调低并摘下耳机。
+本软件具备实时均衡器增益调节（最高 +24dB）、音乐半音升降调（-12 ~ +12 半音）、自定义数学函数波发生器、多振荡器合成及极端低频/高频声波生成功能。若因用户将音量调得过高、大幅拉高增益、输入剧烈振荡公式或在佩戴耳机/连接外置喇叭时操作不当，导致喇叭劈响、振膜破损、功放/声卡/耳机硬件烧毁，或造成用户及他人耳鸣、听力下降等健康损害，一切后果均由用户自行承担，与作者无关。建议首次调试时先将电脑音量调低并摘下耳机。
 
 第三条 【音频版权与系统内录合规免责】
-本软件内置的“音频格式自动转换”、“音频重采样导出”以及“录制电脑系统声音”功能，仅限用于用户拥有合法权利的音频素材或个人学习研究。用户不得利用本软件盗录、破解、非法转换或传播受著作权法保护的商业音乐、流媒体内容或他人隐私语音。因用户违反知识产权法律法规或侵犯第三方权益所引发的一切民事纠纷、行政处罚或刑事责任，均由用户本人全权负责，与本软件作者无关。
+本软件内置的“音频格式自动转换”、“升降调与重采样导出”以及“录制电脑系统声音”功能，仅限用于用户拥有合法权利的音频素材或个人学习研究。用户不得利用本软件盗录、破解、非法转换或传播受著作权法保护的商业音乐、流媒体内容或他人隐私语音。因用户违反知识产权法律法规或侵犯第三方权益所引发的一切民事纠纷、行政处罚或刑事责任，均由用户本人全权负责，与本软件作者无关。
 
 第四条 【文件同名覆盖与数据安全免责】
 为保障兼容性，当您向本软件导入非 WAV 格式的音乐文件（如 .mp3、.flac、.ogg、.m4a 等）时，软件会自动在原文件同一文件夹下转换并覆盖生成同名的 .wav 文件（例如导入 song.mp3 会自动覆盖生成同目录下的 song.wav）。请勿将重要原始 .wav 母带文件与待转换文件同名混放。因同名文件覆盖、误操作、磁盘读写异常或程序中断导致的任何文件丢失、数据损坏，作者概不负责。
@@ -169,7 +169,7 @@ DISCLAIMER_DOCUMENT_TEXT = """【Audio Studio Pro 软件免责协议、开源许
 ========================================================================
 
 一、【本项目主开源协议：GNU AGPL v3.0】
-1. 本项目主程序核心代码（含 FFT 超分辨寻峰、RBJ Biquad 参量均衡器、跨块相位连续 WSOLA 倍速算法、5.1/7.1 环绕声矩阵上混引擎、逆波兰字节码数学公式引擎、88 键钢琴跟谱控件、原生 WASAPI 虚拟内录引擎及 RFC 9639 原生 FLAC/WAV 编码器等）均为项目原创自研代码，基于 GNU Affero General Public License v3.0 (AGPL-3.0) 协议开源（详见根目录 LICENSE 文件）。
+1. 本项目主程序核心代码（含 FFT 超分辨寻峰、RBJ Biquad 参量均衡器、跨块相位连续 WSOLA 倍速与半音升降调算法、5.1/7.1 环绕声矩阵上混引擎、逆波兰字节码数学公式引擎、88 键钢琴跟谱控件、原生 WASAPI 虚拟内录引擎及 RFC 9639 原生 FLAC/WAV 编码器等）均为项目原创自研代码，基于 GNU Affero General Public License v3.0 (AGPL-3.0) 协议开源（详见根目录 LICENSE 文件）。
 2. 您可以自由运行、复制、修改本软件及分发构建后的 .exe 可执行程序；若您修改了本软件源码、发布了衍生作品或通过网络提供服务，必须以相同的 AGPL-3.0 协议公开完整修改版源码，并保留原作者版权声明与本免责/开源协议。
 
 二、【致谢：本项目使用的第三方开源组件及遵守的开源协议】
@@ -1081,14 +1081,14 @@ class AudioDSPEngine:
         speed: float = 1.0,
         keep_pitch: bool = True,
         wsola_state: Optional[Dict[str, int]] = None,
+        pitch_semitones: int = 0,
+        pitch_keep_speed: bool = True,
     ) -> Tuple[np.ndarray, int]:
         """
-        实时无破音 WSOLA (Waveform Similarity Overlap-Add) 倍速播放核心：
-        1. 块间严格零跳变连续（C1 Continuity）：当前块的起始采样点 read_a 严格衔接上一块尾帧的结束点，
-           当前块的结尾权重 w_b[-1]=1.0, w_a[-1]=0.0 且导数为 0，彻底消除每 2048 采样点交界处的爆音与劈响。
-        2. 块内互相关同相锁定（Phase Correlation Alignment）：使用快速向量化互相关在目标时间窗附近寻找同相周期点，
-           防止倍速交叉淡入淡出时发生反相抵消或梳状滤波失真。
-        3. 绝对名义时间轴推进（Zero Tempo Drift）：next_cur 严格按 round(out_frames * speed) 步进，不发生长时累積漂移。
+        实时无破音 WSOLA 倍速与半音升降调（-12 ~ +12 半音）核心引擎：
+        - 支持独立选择倍速“保音高”(keep_pitch) 与升降调“变调不变速”(pitch_keep_speed)。
+        - 当 pitch_keep_speed=True 时，升降 n 个半音仅将频率缩放 2^(n/12) 倍，播放速度与时长严格保持不变；
+        - 当 pitch_keep_speed=False 时，升降 n 个半音同步按 2^(n/12) 倍改变播放速度。
         """
         state = AudioDSPEngine._DEFAULT_WSOLA_STATE if wsola_state is None else wsola_state
         total_len = audio_buffer.shape[0]
@@ -1097,7 +1097,14 @@ class AudioDSPEngine:
             return np.zeros((out_frames, 2), dtype=np.float32), 0
 
         spd = max(0.1, min(4.0, float(speed)))
-        if abs(spd - 1.0) < 1e-3:
+        semi = max(-12, min(12, int(pitch_semitones)))
+        semi_ratio = 2.0 ** (float(semi) / 12.0)
+
+        r_tempo = spd if pitch_keep_speed else (spd * semi_ratio)
+        r_pitch = semi_ratio if keep_pitch else (spd * semi_ratio)
+
+        # 1. 原速原调 (1.00x & 0 半音) 直通模式
+        if abs(r_tempo - 1.0) < 1e-4 and abs(r_pitch - 1.0) < 1e-4:
             take = min(out_frames, total_len - play_cursor)
             block = np.zeros((out_frames, 2), dtype=np.float32)
             block[:take] = audio_buffer[play_cursor : play_cursor + take]
@@ -1111,11 +1118,12 @@ class AudioDSPEngine:
                 state["buf_len"] = total_len
             return block, next_cur
 
-        nominal_advance = max(1, int(round(out_frames * spd)))
+        nominal_advance = max(1, int(round(out_frames * r_tempo)))
         next_cur = play_cursor + nominal_advance
 
-        if not keep_pitch:
-            idx_float = play_cursor + np.arange(out_frames, dtype=np.float64) * spd
+        # 2. 纯重采样变速变调模式 (r_tempo == r_pitch，例如取消勾选“变调不变速”在 1.0x 下升降调，或取消勾选“保音高”)
+        if abs(r_tempo - r_pitch) < 1e-4:
+            idx_float = play_cursor + np.arange(out_frames, dtype=np.float64) * r_pitch
             valid_mask = idx_float < (total_len - 1)
             idx_clamped = np.clip(idx_float, 0.0, max(0.0, float(total_len - 2)))
             idx0 = idx_clamped.astype(np.int64)
@@ -1127,7 +1135,11 @@ class AudioDSPEngine:
             state.clear()
             return out.astype(np.float32), next_cur
 
-        # 若与上一音频块连续播放，则 Grain A 从上一块 Grain B 实际结束点 read_head 无缝接续，保证块间 0 阶跃
+        # 3. 独立时间拉伸与半音变调模式（如“变调不变速”或“变速不变调”）：
+        #    先用同相位对齐 WSOLA 提取长度为 int_frames = round(out_frames * r_pitch) 的原音高连续块，
+        #    再重采样回 out_frames 帧，使音高精确乘以 r_pitch，而时间轴严格推进 nominal_advance (out_frames * r_tempo)！
+        int_frames = max(32, int(round(out_frames * r_pitch)))
+
         if (
             state.get("expected_cursor") == play_cursor
             and state.get("buf_len") == total_len
@@ -1137,33 +1149,44 @@ class AudioDSPEngine:
         else:
             read_a = play_cursor
 
-        grain_a = np.zeros((out_frames, 2), dtype=np.float32)
-        take_a = min(out_frames, total_len - read_a)
+        grain_a = np.zeros((int_frames, 2), dtype=np.float32)
+        take_a = min(int_frames, total_len - read_a)
         if take_a > 0:
             grain_a[:take_a] = audio_buffer[read_a : read_a + take_a]
 
         target_next_cur = min(total_len, next_cur)
         if target_next_cur >= total_len:
             state.clear()
-            return grain_a, 0
+            if int_frames == out_frames:
+                return grain_a, 0
+            x_idx = np.linspace(0.0, float(int_frames - 1), out_frames, dtype=np.float64)
+            i0 = np.clip(x_idx.astype(np.int64), 0, max(0, int_frames - 2))
+            fr = (x_idx - i0).astype(np.float32)[:, None]
+            res_end = (1.0 - fr) * grain_a[i0] + fr * grain_a[i0 + 1]
+            return res_end.astype(np.float32), 0
 
-        xfade_len = min(out_frames, target_next_cur)
+        xfade_len = min(int_frames, target_next_cur)
         if xfade_len < 32:
             state["read_head"] = target_next_cur
             state["expected_cursor"] = target_next_cur
             state["buf_len"] = total_len
-            return grain_a, target_next_cur
+            if int_frames == out_frames:
+                return grain_a, target_next_cur
+            x_idx = np.linspace(0.0, float(int_frames - 1), out_frames, dtype=np.float64)
+            i0 = np.clip(x_idx.astype(np.int64), 0, max(0, int_frames - 2))
+            fr = (x_idx - i0).astype(np.float32)[:, None]
+            res_short = (1.0 - fr) * grain_a[i0] + fr * grain_a[i0 + 1]
+            return res_short.astype(np.float32), target_next_cur
 
-        # WSOLA 同相搜索：在 target_next_cur 附近搜索与 grain_a 同相位的最佳接续点 best_end_b
         search_radius = min(512, xfade_len // 3)
         min_end_b = max(xfade_len, target_next_cur - search_radius)
         max_end_b = min(total_len, target_next_cur + search_radius)
 
         best_end_b = target_next_cur
-        if max_end_b > min_end_b and take_a >= out_frames:
+        if max_end_b > min_end_b and take_a >= int_frames:
             cmp_len = min(512, xfade_len // 2)
             rel_offset = (xfade_len - cmp_len) // 2
-            a_start = out_frames - xfade_len + rel_offset
+            a_start = int_frames - xfade_len + rel_offset
             ref_seg = grain_a[a_start : a_start + cmp_len, 0]
             if float(np.dot(ref_seg, ref_seg)) > 1e-8:
                 col0 = audio_buffer[:, 0]
@@ -1177,13 +1200,21 @@ class AudioDSPEngine:
                     weighted_corrs = np.where(corrs > 0, corrs * window_bias, corrs)
                     best_end_b = min_end_b + int(np.argmax(weighted_corrs))
 
-        out = grain_a.copy()
+        out_int = grain_a.copy()
         grain_b_tail = audio_buffer[best_end_b - xfade_len : best_end_b]
 
         theta = np.linspace(0.0, 0.5 * np.pi, xfade_len, dtype=np.float32)[:, None]
         w_a = np.cos(theta) ** 2
         w_b = np.sin(theta) ** 2
-        out[out_frames - xfade_len :] = grain_a[out_frames - xfade_len :] * w_a + grain_b_tail * w_b
+        out_int[int_frames - xfade_len :] = grain_a[int_frames - xfade_len :] * w_a + grain_b_tail * w_b
+
+        if int_frames == out_frames:
+            out = out_int
+        else:
+            x_idx = np.linspace(0.0, float(int_frames - 1), out_frames, dtype=np.float64)
+            i0 = np.clip(x_idx.astype(np.int64), 0, max(0, int_frames - 2))
+            fr = (x_idx - i0).astype(np.float32)[:, None]
+            out = (1.0 - fr) * out_int[i0] + fr * out_int[i0 + 1]
 
         if next_cur >= total_len:
             next_cur = 0
@@ -1194,6 +1225,60 @@ class AudioDSPEngine:
             state["buf_len"] = total_len
 
         return out.astype(np.float32), next_cur
+
+    @staticmethod
+    def apply_pitch_shift_offline(
+        audio_data: np.ndarray,
+        pitch_semitones: int = 0,
+        pitch_keep_speed: bool = True,
+    ) -> np.ndarray:
+        """离线整首歌曲升降调处理（用于导出音频文件时将设定的半音升降调效果写入目标文件）"""
+        semi = max(-12, min(12, int(pitch_semitones)))
+        if semi == 0 or audio_data is None or audio_data.size == 0:
+            return audio_data
+        work = audio_data.astype(np.float32)
+        if work.ndim == 1:
+            work = np.column_stack([work, work])
+        in_frames = work.shape[0]
+        if in_frames < 8:
+            return work
+        semi_ratio = 2.0 ** (float(semi) / 12.0)
+        if not pitch_keep_speed:
+            out_len = max(4, int(round(in_frames / semi_ratio)))
+            x_idx = np.linspace(0.0, float(in_frames - 1), out_len, dtype=np.float64)
+            i0 = np.clip(x_idx.astype(np.int64), 0, max(0, in_frames - 2))
+            fr = (x_idx - i0).astype(np.float32)[:, None]
+            return ((1.0 - fr) * work[i0] + fr * work[i0 + 1]).astype(np.float32)
+
+        chunk_sz = 2048
+        cur = 0
+        w_state: Dict[str, int] = {}
+        chunks: List[np.ndarray] = []
+        total_out = 0
+        while total_out < in_frames:
+            need = min(chunk_sz, in_frames - total_out)
+            blk, next_c = AudioDSPEngine.extract_variable_speed_block(
+                work,
+                play_cursor=cur,
+                out_frames=need,
+                speed=1.0,
+                keep_pitch=True,
+                wsola_state=w_state,
+                pitch_semitones=semi,
+                pitch_keep_speed=True,
+            )
+            chunks.append(blk[:need])
+            total_out += need
+            if next_c == 0 and cur > 0:
+                break
+            cur = next_c
+        if not chunks:
+            return work
+        res = np.vstack(chunks)
+        if res.shape[0] < in_frames:
+            pad = np.zeros((in_frames - res.shape[0], 2), dtype=np.float32)
+            res = np.vstack([res, pad])
+        return res[:in_frames].astype(np.float32)
 
     @staticmethod
     def synthesize_piano_key_note(
@@ -1648,8 +1733,6 @@ class AudioDSPEngine:
         elif eff_ch == 2 and orig_ch == 1:
             work = np.column_stack([work[:, 0], work[:, 0]])
         elif eff_ch > orig_ch:
-            # 专业 5.1 (6ch) / 7.1 (8ch) 声学矩阵上混拆分 (Python 与 C++ 双端统一算法)：
-            # 基于 M/S 声场分解 + 120 Hz 二阶巴特沃斯低通滤波器提取 LFE 重低音 + 环绕声反相差信号矩阵
             n_f = work.shape[0]
             upmixed = np.zeros((n_f, eff_ch), dtype=np.float32)
             upmixed[:, :orig_ch] = work
@@ -1665,19 +1748,19 @@ class AudioDSPEngine:
             else:
                 lfe_sig = mid * 0.85
 
-            upmixed[:, 0] = l_ch.astype(np.float32)                            # FL: 前置左声道
+            upmixed[:, 0] = l_ch.astype(np.float32)
             if eff_ch >= 2:
-                upmixed[:, 1] = r_ch.astype(np.float32)                        # FR: 前置右声道
+                upmixed[:, 1] = r_ch.astype(np.float32)
             if eff_ch >= 3 and orig_ch < 3:
-                upmixed[:, 2] = (0.70710678 * mid).astype(np.float32)          # FC: 中置人声通道 (-3dB 同相中置)
+                upmixed[:, 2] = (0.70710678 * mid).astype(np.float32)
             if eff_ch >= 4 and orig_ch < 4:
-                upmixed[:, 3] = lfe_sig.astype(np.float32)                     # LFE: 120Hz 巴特沃斯低通重低音通道
+                upmixed[:, 3] = lfe_sig.astype(np.float32)
             if eff_ch >= 6 and orig_ch < 6:
-                upmixed[:, 4] = (0.55 * (l_ch - 0.65 * r_ch)).astype(np.float32)  # BL: 后左环绕 (左声场环境差信号)
-                upmixed[:, 5] = (0.55 * (r_ch - 0.65 * l_ch)).astype(np.float32)  # BR: 后右环绕 (右声场环境差信号)
+                upmixed[:, 4] = (0.55 * (l_ch - 0.65 * r_ch)).astype(np.float32)
+                upmixed[:, 5] = (0.55 * (r_ch - 0.65 * l_ch)).astype(np.float32)
             if eff_ch >= 8 and orig_ch < 8:
-                upmixed[:, 6] = (0.60 * l_ch - 0.25 * r_ch).astype(np.float32)    # SL: 侧左环绕 (宽声场侧向包围)
-                upmixed[:, 7] = (0.60 * r_ch - 0.25 * l_ch).astype(np.float32)    # SR: 侧右环绕 (宽声场侧向包围)
+                upmixed[:, 6] = (0.60 * l_ch - 0.25 * r_ch).astype(np.float32)
+                upmixed[:, 7] = (0.60 * r_ch - 0.25 * l_ch).astype(np.float32)
             work = upmixed
 
         if target_sr > 0 and target_sr != orig_sr:
@@ -1908,7 +1991,6 @@ class SystemLoopbackCapture:
                 if callback is not None:
                     self.on_audio_chunk_callback = callback
                 return True, f"正在监听: {self.device_name} ({self.channels}声道)"
-            # 若用户切换了目标采集声道（如请求 6 声道 0x3F 或 8 声道 0x63F），自动重启回环会话以重新协商格式
             self.stop()
         self.requested_channels = norm_pref
         if callback is not None:
@@ -2035,8 +2117,6 @@ class SystemLoopbackCapture:
                             self.on_audio_chunk_callback(raw_multi, self.sample_rate)
                 return (in_data, pyaudio.paContinue)
 
-            # 依次尝试：用户请求声道数 (如 6ch/8ch) -> 声卡原生最大声道数 dev_ch -> 标准 2 声道立体声
-            # 实际开启成功几声道，就如实将 self.channels 设为几声道（绝不虚标）
             candidate_chs = []
             for c_val in (req_ch, dev_ch, 2, 1):
                 if 1 <= c_val <= 8 and c_val not in candidate_chs:
@@ -2243,7 +2323,7 @@ if HAS_QT:
             vbox.setContentsMargins(16, 14, 16, 14)
             vbox.setSpacing(10)
 
-            lbl_title = QLabel("⚠️ 欢迎使用 Audio Studio Pro — 请在开始使用前仔细阅读并同意以下免责/开源协议：")
+            lbl_title = QLabel("⚠️ 欢迎使用 Audio Studio Pro v1.1 — 请在开始使用前仔细阅读并同意以下免责/开源协议：")
             lbl_title.setStyleSheet("color: #38BDF8; font-size: 14px; font-weight: bold;")
             vbox.addWidget(lbl_title)
 
@@ -2930,7 +3010,7 @@ if HAS_QT:
         def __init__(self) -> None:
             super().__init__()
             self.setWindowTitle(
-                "Audio Studio Pro"
+                "Audio Studio Pro v1.1"
             )
             self.setMinimumSize(920, 620)
             self.setAcceptDrops(True)
@@ -2948,6 +3028,8 @@ if HAS_QT:
 
             self.playback_speed: float = 1.0
             self.speed_keep_pitch: bool = True
+            self.pitch_semitones: int = 0
+            self.pitch_keep_speed: bool = True
 
             self.analysis_source_mode: str = "file_or_synth"
             self.loopback_capture = SystemLoopbackCapture()
@@ -3138,6 +3220,7 @@ if HAS_QT:
                 "就绪"
             )
             self.lbl_github_repo = QLabel(
+                'Audio Studio Pro v1.1 | '
                 '<a href="https://github.com/KhaTianyuz/Audio_Studio_Pro" '
                 'style="color: #38BDF8; text-decoration: none; font-weight: bold;">'
                 'GitHub 开源仓库: https://github.com/KhaTianyuz/Audio_Studio_Pro</a>'
@@ -3186,6 +3269,41 @@ if HAS_QT:
             self.chk_speed_keep_pitch.setToolTip("勾选后倍速播放不改变歌曲原有音高（变速不变调）；取消勾选则为磁带式变速变调")
             self.chk_speed_keep_pitch.toggled.connect(lambda v: setattr(self, "speed_keep_pitch", v))
             row1.addWidget(self.chk_speed_keep_pitch)
+
+            row1.addWidget(QLabel("升降调:"))
+            self.btn_pitch_down = QPushButton("-")
+            self.btn_pitch_down.setFixedWidth(24)
+            self.btn_pitch_down.setToolTip("降低 1 个半音")
+            self.btn_pitch_down.clicked.connect(lambda: self._step_pitch_semitones(-1))
+            row1.addWidget(self.btn_pitch_down)
+
+            self.combo_pitch_semitones = QComboBox()
+            for s_val in range(-12, 13):
+                if s_val == -12:
+                    s_lbl = "-12 半音 (-1八度)"
+                elif s_val == 0:
+                    s_lbl = "0 原调"
+                elif s_val == 12:
+                    s_lbl = "+12 半音 (+1八度)"
+                else:
+                    s_lbl = f"{s_val:+d} 半音"
+                self.combo_pitch_semitones.addItem(s_lbl, s_val)
+            self.combo_pitch_semitones.setCurrentIndex(12)  # 默认 0 原调
+            self.combo_pitch_semitones.setToolTip("选择歌曲整体升降调半音数（-12 ~ +12 半音），频谱与88键钢琴实时同步升降")
+            self.combo_pitch_semitones.currentIndexChanged.connect(self._on_pitch_combo_changed)
+            row1.addWidget(self.combo_pitch_semitones)
+
+            self.btn_pitch_up = QPushButton("+")
+            self.btn_pitch_up.setFixedWidth(24)
+            self.btn_pitch_up.setToolTip("升高 1 个半音")
+            self.btn_pitch_up.clicked.connect(lambda: self._step_pitch_semitones(+1))
+            row1.addWidget(self.btn_pitch_up)
+
+            self.chk_pitch_keep_speed = QCheckBox("变调不变速")
+            self.chk_pitch_keep_speed.setChecked(True)
+            self.chk_pitch_keep_speed.setToolTip("勾选后升降调保持原播放速度不变（变调不变速）；取消勾选则升降调时连带改变播放速度")
+            self.chk_pitch_keep_speed.toggled.connect(lambda v: setattr(self, "pitch_keep_speed", v))
+            row1.addWidget(self.chk_pitch_keep_speed)
 
             self.btn_capture_snapshot_top = QPushButton("📸 截取当前声音")
             self.btn_capture_snapshot_top.setToolTip("截取当前瞬间前后的声音片段并跳转至第 4 页进行波形、主音与钢琴可视化分析")
@@ -4219,6 +4337,8 @@ if HAS_QT:
                         speed=spd,
                         keep_pitch=self.speed_keep_pitch,
                         wsola_state=self._wsola_state,
+                        pitch_semitones=self.pitch_semitones,
+                        pitch_keep_speed=self.pitch_keep_speed,
                     )
                     block += rendered
                     if next_cur == 0 and self.play_cursor > 0:
@@ -4324,8 +4444,16 @@ if HAS_QT:
                     self.recorded_source_sr = sr
                     self.recorded_source_ch = actual_ch
 
+        def _step_pitch_semitones(self, delta: int) -> None:
+            new_semi = max(-12, min(12, int(self.pitch_semitones) + int(delta)))
+            self.combo_pitch_semitones.setCurrentIndex(new_semi + 12)
+
+        def _on_pitch_combo_changed(self) -> None:
+            self.pitch_semitones = int(self.combo_pitch_semitones.currentData())
+            self._peak_hold_db = None
+            self._wsola_state.clear()
+
         def resizeEvent(self, event) -> None:
-            # 窗口缩放防抖优化：拖拽改变窗口大小时暂停高频 FFT 重绘与坐标轴重排，松手 120ms 后立即恢复，彻底消除拖拽卡顿
             self._is_window_resizing = True
             self._resize_debounce_timer.start()
             super().resizeEvent(event)
@@ -4395,7 +4523,7 @@ if HAS_QT:
             else:
                 chunk = self._latest_output_chunk
                 active_sr = self.stream_sample_rate
-                src_text = f"软件内部 ({self.playback_speed:.2f}x)"
+                src_text = f"软件内部 ({self.playback_speed:.2f}x, {self.pitch_semitones:+d}半音)" if self.pitch_semitones != 0 else f"软件内部 ({self.playback_speed:.2f}x)"
                 orig_sr_text = f"{self.orig_sample_rate} Hz"
                 if self.preset.resample_live_enabled:
                     live_sr_text = f"{self.preset.target_sample_rate} Hz (重采样)"
@@ -4497,16 +4625,17 @@ if HAS_QT:
 
             if np.max(np.abs(tail_context)) < 1e-6 and self.audio_buffer is not None:
                 center = self.play_cursor
-                half_s = n_slice // 2
-                start_s = max(0, center - half_s)
-                end_s = min(self.audio_buffer.shape[0], start_s + n_slice)
-                self.captured_snippet = self.audio_buffer[start_s:end_s].copy()
-
                 half_c = n_context // 2
                 start_c = max(0, center - half_c)
                 end_c = min(self.audio_buffer.shape[0], start_c + n_context)
-                self.captured_context_audio = self.audio_buffer[start_c:end_c].copy()
-                self.captured_sr = self.orig_sample_rate
+                ctx_raw = self.audio_buffer[start_c:end_c].copy()
+                if self.pitch_semitones != 0:
+                    ctx_raw = AudioDSPEngine.apply_pitch_shift_offline(
+                        ctx_raw, self.pitch_semitones, self.pitch_keep_speed
+                    )
+                self.captured_context_audio = ctx_raw
+                self.captured_snippet = ctx_raw[-min(n_slice, len(ctx_raw)):].copy()
+                self.captured_sr = self.stream_sample_rate
             else:
                 self.captured_snippet = tail_context[-n_slice:].copy()
                 self.captured_context_audio = tail_context
@@ -4933,6 +5062,10 @@ if HAS_QT:
                     if self.raw_audio_buffer is not None
                     else self.audio_buffer.copy()
                 )
+                if self.pitch_semitones != 0:
+                    audio_to_save = AudioDSPEngine.apply_pitch_shift_offline(
+                        audio_to_save, self.pitch_semitones, self.pitch_keep_speed
+                    )
                 if self.preset.eq_enabled:
                     audio_to_save = AudioDSPEngine.apply_eq_curve_block(
                         audio_to_save, self.orig_sample_rate, self.preset.eq_points
